@@ -1,0 +1,14 @@
+import React, { useState } from 'react';
+import { ArrowLeft, Upload, Trash2 } from 'lucide-react';
+import { TRANSLATIONS } from '../data/constants';
+import QuickOrderPage from './QuickOrder';
+
+const PrintWizard = ({ region, setView, selectedService, onAddToCart }) => {
+    const t = TRANSLATIONS[region.code === 'TR' ? 'tr' : 'en'].wizard;
+    const [step, setStep] = useState(1);
+    const [images, setImages] = useState([]);
+    const handleFile = (e) => { if(e.target.files) { const newImgs = Array.from(e.target.files).map((f, i) => ({ id: Date.now() + i, url: URL.createObjectURL(f), file: f })); setImages(p => [...p, ...newImgs]); } };
+    const handleBack = () => { if(step > 1) setStep(step - 1); else setView('marketplace'); };
+    return (<div className="min-h-screen bg-slate-50">{step === 1 && (<div className="max-w-6xl mx-auto p-6"><div className="mb-6 flex items-center gap-4"><button onClick={()=>setView('marketplace')} className="p-2 hover:bg-slate-100 rounded-full"><ArrowLeft/></button><h2 className="text-2xl font-bold">{selectedService?.title || 'Print'} <span className="text-sm font-normal text-slate-500 ml-2">Step 1/2</span></h2></div><div className="space-y-6"><div className="border-2 border-dashed border-slate-300 rounded-2xl p-12 text-center bg-white hover:border-teal-500 transition cursor-pointer relative shadow-sm"><input type="file" multiple onChange={handleFile} className="absolute inset-0 opacity-0 cursor-pointer" /><Upload className="w-12 h-12 text-teal-500 mx-auto mb-4" /><p className="font-bold text-slate-700">{t.uploadBtn}</p><p className="text-sm text-slate-500">{t.dragDrop}</p></div>{images.length > 0 && (<div className="bg-white p-6 rounded-xl border shadow-sm"><h3 className="font-bold mb-4">{images.length} {t.selected}</h3><div className="grid grid-cols-6 gap-4 mb-6">{images.map((img, i) => (<div key={i} className="relative group aspect-square"><img src={img.url} className="w-full h-full object-cover rounded-lg shadow-sm" /><button onClick={()=>setImages(p=>p.filter((_,x)=>x!==i))} className="absolute top-1 right-1 bg-red-500 text-white p-1 rounded-full opacity-0 group-hover:opacity-100 transition shadow-md"><Trash2 size={12}/></button></div>))}</div><button onClick={()=>setStep(2)} className="bg-teal-600 text-white px-8 py-3 rounded-lg font-bold float-right hover:bg-teal-700 transition shadow">{t.next}</button></div>)}</div></div>)}{step === 2 && (<QuickOrderPage region={region} images={images} setImages={setImages} onAddToCart={(items) => { items.forEach(i => onAddToCart(i)); alert("Added to cart!"); setView('home'); }} onBack={handleBack} />)}</div>);
+};
+export default PrintWizard;
