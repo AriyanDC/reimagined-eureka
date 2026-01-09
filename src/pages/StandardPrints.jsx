@@ -110,7 +110,6 @@ const StandardPrintsPage = ({ region, onAddToCart }) => {
 
         setFiles(prev => [...prev, ...newFiles]);
     };
-
     const checkQuality = (imgW, imgH, sizeObj, scale = 1) => {
         const widthInInches = sizeObj.w / 2.54;
         const heightInInches = sizeObj.h / 2.54;
@@ -319,6 +318,8 @@ const CropModal = ({ file, targetSize, onSave, onClose, t }) => {
     else if (effectiveDPI < 150) qualityStatus = 'low';
 
     const handleMouseDown = (e) => {
+        console.log(file.url, file.width, file.height);
+
         setIsDragging(true);
         setDragStart({ x: e.clientX - pos.x, y: e.clientY - pos.y });
     };
@@ -330,7 +331,7 @@ const CropModal = ({ file, targetSize, onSave, onClose, t }) => {
             y: e.clientY - dragStart.y
         });
     };
-
+    console.log("File: " + file.url);
     const handleMouseUp = () => setIsDragging(false);
 
     return (
@@ -350,9 +351,9 @@ const CropModal = ({ file, targetSize, onSave, onClose, t }) => {
                      style={{ minHeight: '400px' }}
                 >
                     {/* The Crop Area */}
-                    <div 
+                    <div
                         className="relative overflow-hidden shadow-[0_0_0_9999px_rgba(0,0,0,0.7)]"
-                        style={{ 
+                        style={{
                             aspectRatio: `${targetSize.w}/${targetSize.h}`,
                             width: aspectRatio > 1 ? '100%' : 'auto',
                             height: aspectRatio <= 1 ? '100%' : 'auto',
@@ -361,24 +362,24 @@ const CropModal = ({ file, targetSize, onSave, onClose, t }) => {
                             boxShadow: '0 0 0 9999px rgba(0, 0, 0, 0.7)' // The dark overlay effect
                         }}
                     >
-                        <img 
+                        <img
                             src={file.url}
                             alt="Crop Preview"
                             draggable={false}
-                            className="absolute max-w-none cursor-move"
+                            onMouseDown={handleMouseDown}
+                            className="absolute cursor-move select-none"
                             style={{
+                                position: 'relative',
                                 top: '50%',
                                 left: '50%',
-                                transform: `translate(calc(-50% + ${pos.x}px), calc(-50% + ${pos.y}px)) scale(${scale})`,
-                                minWidth: '100%',
-                                minHeight: '100%',
-                                width: 'auto',
-                                height: 'auto',
-                                objectFit: 'cover' 
+                                transform: `translate(-50%, -50%) translate(${pos.x}px, ${pos.y}px) scale(${scale})`,
+                                width: '100%',
+                                height: '100%',
+                                objectFit: 'cover'
                             }}
-                            onMouseDown={handleMouseDown}
                         />
-                        
+
+
                         {/* Subtle Grid */}
                         <div className="absolute inset-0 grid grid-cols-3 pointer-events-none opacity-20">
                             <div className="border-r border-white/50 h-full"></div>
@@ -396,7 +397,7 @@ const CropModal = ({ file, targetSize, onSave, onClose, t }) => {
                     <div className="flex items-center justify-between mb-8">
                         {/* Zoom Slider */}
                         <div className="flex items-center gap-4 flex-1 mr-8">
-                            <span className="text-sm font-bold text-slate-500 whitespace-nowrap flex items-center gap-2"><ZoomIn size={18}/> {t.zoomLabel}</span>
+                        <span className="text-sm font-bold text-slate-500 whitespace-nowrap flex items-center gap-2"><ZoomIn size={18}/> {t.zoomLabel}</span>
                             <input 
                                 type="range" 
                                 min="1" 
