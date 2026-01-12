@@ -1,7 +1,7 @@
 ﻿import React, { useState, useEffect } from 'react';
 import { Upload, Trash2, CheckCircle, Image as ImageIcon, AlertTriangle, Crop, ZoomIn, X, Info } from 'lucide-react';
 
-// --- 1. IndexedDB Utility for Large Images ---
+// --- 1. IndexedDB Utility (Unchanged) ---
 const DB_NAME = 'PhotoPrintApp_DB';
 const STORE_NAME = 'draft_photos';
 
@@ -23,7 +23,6 @@ const PhotoDB = {
         const db = await PhotoDB.init();
         return new Promise((resolve, reject) => {
             const tx = db.transaction(STORE_NAME, 'readwrite');
-            // We only store the ID and the Blob (File) to keep it fast
             tx.objectStore(STORE_NAME).put({ id: photoObj.id, file: photoObj.file });
             tx.oncomplete = () => resolve();
             tx.onerror = () => reject();
@@ -133,7 +132,6 @@ const StandardPrintsPage = ({ region, onAddToCart }) => {
     // --- 2. Load Data on Mount ---
     useEffect(() => {
         const loadSavedData = async () => {
-            // A. Get metadata (crop settings, dimensions) from LocalStorage
             const savedMeta = JSON.parse(localStorage.getItem('print_files_meta') || '[]');
 
             if (savedMeta.length === 0) {
@@ -141,10 +139,8 @@ const StandardPrintsPage = ({ region, onAddToCart }) => {
                 return;
             }
 
-            // B. Get actual image blobs from IndexedDB
             const savedBlobs = await PhotoDB.getPhotos();
 
-            // C. Combine them
             const rehydratedFiles = savedMeta.map(meta => {
                 const blobData = savedBlobs.find(b => b.id === meta.id);
                 if (blobData) {
@@ -155,7 +151,7 @@ const StandardPrintsPage = ({ region, onAddToCart }) => {
                     };
                 }
                 return null;
-            }).filter(Boolean); // Remove any where blob was lost
+            }).filter(Boolean);
 
             setFiles(rehydratedFiles);
             setIsLoading(false);
@@ -172,8 +168,6 @@ const StandardPrintsPage = ({ region, onAddToCart }) => {
     // --- 4. Save File Metadata to LocalStorage on Change ---
     useEffect(() => {
         if (isLoading) return;
-        // We only save the metadata (crop, width, height, id) to LocalStorage
-        // The actual File object is saved to IndexedDB inside handleFileUpload
         const metaData = files.map(({ file, url, ...meta }) => meta);
         localStorage.setItem('print_files_meta', JSON.stringify(metaData));
     }, [files, isLoading]);
@@ -204,9 +198,7 @@ const StandardPrintsPage = ({ region, onAddToCart }) => {
             quality: 'unknown'
         }));
 
-        // Process images
         for (const f of newFiles) {
-            // Save to DB immediately
             await PhotoDB.savePhoto({ id: f.id, file: f.file });
 
             const img = new Image();
@@ -230,8 +222,8 @@ const StandardPrintsPage = ({ region, onAddToCart }) => {
     };
 
     const removeFile = async (id) => {
-        await PhotoDB.deletePhoto(id); // Remove from DB
-        setFiles(files.filter(f => f.id !== id)); // Remove from UI
+        await PhotoDB.deletePhoto(id);
+        setFiles(files.filter(f => f.id !== id));
     };
 
     const handleUpdateCrop = (fileId, newCrop) => {
@@ -271,25 +263,36 @@ const StandardPrintsPage = ({ region, onAddToCart }) => {
     };
 
     return (
-        <div className="min-h-screen bg-slate-50 py-8 px-4 font-sans">
+        // Added dark:bg-slate-900 to container
+        <div className="min-h-screen bg-slate-50 dark:bg-slate-900 py-8 px-4 font-sans transition-colors duration-300">
             <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8">
 
                 {/* --- Settings Sidebar --- */}
                 <div className="lg:col-span-4 space-y-6">
-                    <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 sticky top-24">
-                        <h2 className="text-xl font-bold text-slate-800 mb-6 border-b pb-4">{t.settingsTitle}</h2>
+                    {/* Added dark:bg-slate-800 dark:border-slate-700 */}
+                    <div className="bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700 sticky top-24 transition-colors">
+                        {/* Added dark:text-white */}
+                        <h2 className="text-xl font-bold text-slate-800 dark:text-white mb-6 border-b dark:border-slate-700 pb-4">{t.settingsTitle}</h2>
 
                         {/* Tab Switcher */}
-                        <div className="flex bg-slate-100 p-1 rounded-xl mb-6">
+                        {/* Added dark:bg-slate-700 */}
+                        <div className="flex bg-slate-100 dark:bg-slate-700 p-1 rounded-xl mb-6 transition-colors">
                             <button
                                 onClick={() => setSelectedCategory('standard')}
-                                className={`flex-1 py-2 rounded-lg text-xs md:text-sm font-bold transition ${selectedCategory === 'standard' ? 'bg-white shadow text-teal-700' : 'text-slate-500'}`}
+                                // Added dark states for buttons
+                                className={`flex-1 py-2 rounded-lg text-xs md:text-sm font-bold transition 
+                                ${selectedCategory === 'standard'
+                                    ? 'bg-white dark:bg-slate-600 shadow text-teal-700 dark:text-teal-400'
+                                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'}`}
                             >
                                 {t.tabStandard}
                             </button>
                             <button
                                 onClick={() => setSelectedCategory('special')}
-                                className={`flex-1 py-2 rounded-lg text-xs md:text-sm font-bold transition ${selectedCategory === 'special' ? 'bg-white shadow text-teal-700' : 'text-slate-500'}`}
+                                className={`flex-1 py-2 rounded-lg text-xs md:text-sm font-bold transition 
+                                ${selectedCategory === 'special'
+                                    ? 'bg-white dark:bg-slate-600 shadow text-teal-700 dark:text-teal-400'
+                                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'}`}
                             >
                                 {t.tabSpecial}
                             </button>
@@ -301,29 +304,35 @@ const StandardPrintsPage = ({ region, onAddToCart }) => {
                                 <button
                                     key={s.id}
                                     onClick={() => handleSizeChange(s.id)}
-                                    className={`p-3 rounded-xl border-2 text-center transition relative ${selectedSizeId === s.id ? 'border-teal-500 bg-teal-50 text-teal-800' : 'border-slate-100 hover:border-slate-300'}`}
+                                    // Added dark:border-slate-600 dark:hover:border-slate-500
+                                    // And dark:bg-teal-900/30 for selected state
+                                    className={`p-3 rounded-xl border-2 text-center transition relative 
+                                    ${selectedSizeId === s.id
+                                        ? 'border-teal-500 bg-teal-50 dark:bg-teal-900/30 text-teal-800 dark:text-teal-300'
+                                        : 'border-slate-100 dark:border-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-500'}`}
                                 >
                                     <div className="font-bold">{s.w} x {s.h}</div>
-                                    <div className="text-xs text-slate-500 mt-1">{s.price} {region?.symbol}</div>
+                                    <div className={`text-xs mt-1 ${selectedSizeId === s.id ? 'text-teal-600 dark:text-teal-400' : 'text-slate-500 dark:text-slate-400'}`}>{s.price} {region?.symbol}</div>
                                     {selectedSizeId === s.id && <div className="absolute top-[-8px] right-[-8px] bg-teal-500 text-white rounded-full p-1"><CheckCircle size={12}/></div>}
                                 </button>
                             ))}
                         </div>
 
                         {/* Add to Cart Area */}
-                        <div className="border-t pt-4">
+                        <div className="border-t dark:border-slate-700 pt-4">
                             <div className="flex justify-between items-center mb-4">
-                                <span className="text-slate-600">{t.countLabel}</span>
-                                <span className="font-bold">{files.length}</span>
+                                <span className="text-slate-600 dark:text-slate-400">{t.countLabel}</span>
+                                <span className="font-bold dark:text-white">{files.length}</span>
                             </div>
                             <div className="flex justify-between items-center mb-6">
-                                <span className="text-slate-800 font-bold text-lg">{t.totalLabel}</span>
-                                <span className="text-2xl font-bold text-teal-600">{(files.length * currentSize.price).toFixed(2)} {region?.symbol}</span>
+                                <span className="text-slate-800 dark:text-white font-bold text-lg">{t.totalLabel}</span>
+                                <span className="text-2xl font-bold text-teal-600 dark:text-teal-400">{(files.length * currentSize.price).toFixed(2)} {region?.symbol}</span>
                             </div>
                             <button
                                 onClick={handleAddToCart}
                                 disabled={files.length === 0}
-                                className="w-full bg-slate-900 text-white py-4 rounded-xl font-bold hover:bg-slate-800 transition disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                                // Updated button to pop more in dark mode
+                                className="w-full bg-slate-900 dark:bg-teal-600 text-white py-4 rounded-xl font-bold hover:bg-slate-800 dark:hover:bg-teal-500 transition disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 shadow-lg"
                             >
                                 <CheckCircle size={20}/> {t.addToCart}
                             </button>
@@ -333,15 +342,19 @@ const StandardPrintsPage = ({ region, onAddToCart }) => {
 
                 {/* --- Upload & Gallery Area --- */}
                 <div className="lg:col-span-8">
-                    <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-6 min-h-[600px]">
+                    {/* Added dark:bg-slate-800 dark:border-slate-700 */}
+                    <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700 p-6 min-h-[600px] transition-colors">
 
                         {/* Upload Box */}
-                        <div className="border-2 border-dashed border-slate-300 rounded-2xl p-10 text-center hover:bg-slate-50 transition cursor-pointer relative mb-8 group">
+                        {/* Added dark:border-slate-600 dark:hover:bg-slate-700/50 */}
+                        <div className="border-2 border-dashed border-slate-300 dark:border-slate-600 rounded-2xl p-10 text-center hover:bg-slate-50 dark:hover:bg-slate-700/30 transition cursor-pointer relative mb-8 group">
                             <input type="file" multiple accept="image/*" onChange={handleFileUpload} className="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
-                            <div className="w-16 h-16 bg-teal-100 text-teal-600 rounded-full flex items-center justify-center mx-auto mb-4 group-hover:scale-110 transition">
+                            {/* Added dark:bg-teal-900/30 dark:text-teal-400 */}
+                            <div className="w-16 h-16 bg-teal-100 dark:bg-teal-900/30 text-teal-600 dark:text-teal-400 rounded-full flex items-center justify-center mx-auto mb-4 group-hover:scale-110 transition">
                                 <Upload size={32}/>
                             </div>
-                            <h3 className="text-xl font-bold text-slate-700 mb-2">{t.dropTitle}</h3>
+                            {/* Added dark:text-slate-200 */}
+                            <h3 className="text-xl font-bold text-slate-700 dark:text-slate-200 mb-2">{t.dropTitle}</h3>
                             <p className="text-slate-400">{t.dropSub}</p>
                         </div>
 
@@ -353,7 +366,8 @@ const StandardPrintsPage = ({ region, onAddToCart }) => {
                             files.length > 0 ? (
                                 <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
                                     {files.map((file, idx) => (
-                                        <div key={file.id} className="relative group bg-slate-100 rounded-xl overflow-hidden border border-slate-200">
+                                        // Added dark:bg-slate-700 dark:border-slate-600
+                                        <div key={file.id} className="relative group bg-slate-100 dark:bg-slate-700 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-600 transition-colors">
                                             <div className="aspect-[1/1] overflow-hidden relative">
                                                 <div
                                                     className="w-full h-full absolute top-1/2 left-1/2"
@@ -377,19 +391,22 @@ const StandardPrintsPage = ({ region, onAddToCart }) => {
                                                 </div>
                                             </div>
 
-                                            <div className="p-3 bg-white flex justify-between items-center text-xs relative z-20">
-                                                <span className="text-slate-500 truncate max-w-[80px]">Photo {idx + 1}</span>
-                                                {file.quality === 'good' && <span className="text-green-600 flex items-center gap-1 font-bold"><CheckCircle size={12}/> {t.qualityGood}</span>}
-                                                {file.quality === 'low' && <span className="text-orange-500 flex items-center gap-1 font-bold"><AlertTriangle size={12}/> {t.qualityLow}</span>}
-                                                {file.quality === 'bad' && <span className="text-red-600 flex items-center gap-1 font-bold animate-pulse"><AlertTriangle size={12}/> {t.qualityBad}</span>}
+                                            {/* Photo Footer Stats */}
+                                            {/* Added dark:bg-slate-900 dark:text-slate-400 */}
+                                            <div className="p-3 bg-white dark:bg-slate-900 flex justify-between items-center text-xs relative z-20 transition-colors">
+                                                <span className="text-slate-500 dark:text-slate-400 truncate max-w-[80px]">Photo {idx + 1}</span>
+                                                {file.quality === 'good' && <span className="text-green-600 dark:text-green-400 flex items-center gap-1 font-bold"><CheckCircle size={12}/> {t.qualityGood}</span>}
+                                                {file.quality === 'low' && <span className="text-orange-500 dark:text-orange-400 flex items-center gap-1 font-bold"><AlertTriangle size={12}/> {t.qualityLow}</span>}
+                                                {file.quality === 'bad' && <span className="text-red-600 dark:text-red-400 flex items-center gap-1 font-bold animate-pulse"><AlertTriangle size={12}/> {t.qualityBad}</span>}
                                             </div>
                                         </div>
                                     ))}
                                 </div>
                             ) : (
                                 <div className="text-center py-20 opacity-40">
-                                    <ImageIcon size={64} className="mx-auto mb-4 text-slate-300"/>
-                                    <p>{t.noPhotos}</p>
+                                    {/* Added dark:text-slate-600 */}
+                                    <ImageIcon size={64} className="mx-auto mb-4 text-slate-300 dark:text-slate-600"/>
+                                    <p className="dark:text-slate-400">{t.noPhotos}</p>
                                 </div>
                             )
                         )}
@@ -411,9 +428,7 @@ const StandardPrintsPage = ({ region, onAddToCart }) => {
     );
 };
 
-// --- Unchanged Crop Modal (Include previous CropModal code here) ---
 const CropModal = ({ file, targetSize, onSave, onClose, t }) => {
-    // ... [Copy the CropModal code from previous step exactly as it was]
     const [scale, setScale] = useState(file.crop.scale || 1);
     const [pos, setPos] = useState({ x: file.crop.x || 0, y: file.crop.y || 0 });
     const [isDragging, setIsDragging] = useState(false);
@@ -445,11 +460,17 @@ const CropModal = ({ file, targetSize, onSave, onClose, t }) => {
 
     return (
         <div className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="bg-white rounded-xl w-full max-w-2xl overflow-hidden flex flex-col shadow-2xl animate-in fade-in zoom-in-95 duration-200">
-                <div className="px-6 py-4 bg-white border-b border-slate-100 flex justify-between items-center">
-                    <h3 className="font-bold text-lg text-slate-800">{t.modalTitle} ({targetSize.label})</h3>
-                    <button onClick={onClose} className="text-slate-400 hover:text-slate-800 transition"><X size={24}/></button>
+            {/* Added dark:bg-slate-800 */}
+            <div className="bg-white dark:bg-slate-800 rounded-xl w-full max-w-2xl overflow-hidden flex flex-col shadow-2xl animate-in fade-in zoom-in-95 duration-200">
+                {/* Added dark:border-slate-700 */}
+                <div className="px-6 py-4 bg-white dark:bg-slate-800 border-b border-slate-100 dark:border-slate-700 flex justify-between items-center transition-colors">
+                    {/* Added dark:text-white */}
+                    <h3 className="font-bold text-lg text-slate-800 dark:text-white">{t.modalTitle} ({targetSize.label})</h3>
+                    {/* Added dark:text-slate-400 dark:hover:text-white */}
+                    <button onClick={onClose} className="text-slate-400 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white transition"><X size={24}/></button>
                 </div>
+
+                {/* Canvas Area (Kept dark for neutral editing) */}
                 <div className="flex-1 bg-[#0f172a] relative overflow-hidden flex items-center justify-center p-8 select-none"
                      onMouseMove={handleMouseMove}
                      onMouseUp={handleMouseUp}
@@ -493,10 +514,15 @@ const CropModal = ({ file, targetSize, onSave, onClose, t }) => {
                         </div>
                     </div>
                 </div>
-                <div className="px-8 py-6 bg-white border-t border-slate-100">
+
+                {/* Footer Controls */}
+                {/* Added dark:bg-slate-800 dark:border-slate-700 */}
+                <div className="px-8 py-6 bg-white dark:bg-slate-800 border-t border-slate-100 dark:border-slate-700 transition-colors">
                     <div className="flex items-center justify-between mb-8">
                         <div className="flex items-center gap-4 flex-1 mr-8">
-                            <span className="text-sm font-bold text-slate-500 whitespace-nowrap flex items-center gap-2"><ZoomIn size={18}/> {t.zoomLabel}</span>
+                            {/* Added dark:text-slate-400 */}
+                            <span className="text-sm font-bold text-slate-500 dark:text-slate-400 whitespace-nowrap flex items-center gap-2"><ZoomIn size={18}/> {t.zoomLabel}</span>
+                            {/* Added dark:bg-slate-600 for slider track */}
                             <input
                                 type="range"
                                 min="1"
@@ -504,18 +530,20 @@ const CropModal = ({ file, targetSize, onSave, onClose, t }) => {
                                 step="0.1"
                                 value={scale}
                                 onChange={(e) => setScale(parseFloat(e.target.value))}
-                                className="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-teal-600"
+                                className="w-full h-2 bg-slate-200 dark:bg-slate-600 rounded-lg appearance-none cursor-pointer accent-teal-600"
                             />
                         </div>
                         <div className="flex-shrink-0">
-                            {qualityStatus === 'bad' && <span className="text-red-600 font-bold text-sm flex items-center gap-2 animate-pulse"><AlertTriangle size={18}/> {t.warnBad}</span>}
-                            {qualityStatus === 'low' && <span className="text-orange-500 font-bold text-sm flex items-center gap-2"><Info size={18}/> {t.warnLow}</span>}
-                            {qualityStatus === 'good' && <span className="text-teal-600 font-bold text-sm flex items-center gap-2"><CheckCircle size={18}/> {t.warnGood}</span>}
+                            {qualityStatus === 'bad' && <span className="text-red-600 dark:text-red-400 font-bold text-sm flex items-center gap-2 animate-pulse"><AlertTriangle size={18}/> {t.warnBad}</span>}
+                            {qualityStatus === 'low' && <span className="text-orange-500 dark:text-orange-400 font-bold text-sm flex items-center gap-2"><Info size={18}/> {t.warnLow}</span>}
+                            {qualityStatus === 'good' && <span className="text-teal-600 dark:text-teal-400 font-bold text-sm flex items-center gap-2"><CheckCircle size={18}/> {t.warnGood}</span>}
                         </div>
                     </div>
                     <div className="flex justify-between items-center pt-2">
-                        <button onClick={onClose} className="text-slate-500 font-bold hover:text-slate-800 px-6 py-2 transition">{t.btnCancel}</button>
-                        <button onClick={() => onSave(file.id, { x: pos.x, y: pos.y, scale })} className="bg-teal-600 text-white px-8 py-3 rounded-lg font-bold hover:bg-teal-700 shadow-md transition transform active:scale-95">{t.btnSave}</button>
+                        {/* Added dark:text-slate-400 dark:hover:text-white */}
+                        <button onClick={onClose} className="text-slate-500 font-bold hover:text-slate-800 dark:text-slate-400 dark:hover:text-white px-6 py-2 transition">{t.btnCancel}</button>
+                        {/* Added dark:bg-teal-600 dark:hover:bg-teal-500 */}
+                        <button onClick={() => onSave(file.id, { x: pos.x, y: pos.y, scale })} className="bg-teal-600 text-white px-8 py-3 rounded-lg font-bold hover:bg-teal-700 dark:bg-teal-600 dark:hover:bg-teal-500 shadow-md transition transform active:scale-95">{t.btnSave}</button>
                     </div>
                 </div>
             </div>

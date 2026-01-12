@@ -18,11 +18,15 @@ import Wallet from './pages/Wallet';
 import { REGIONS } from './data/constants';
 
 const App = () => {
-    // 1. INITIALIZE STATE FROM CACHE OR URL
-    // This runs once when the app loads. It checks the URL first, then LocalStorage.
+    // 1. INITIALIZE STATE
     const [view, setView] = useState(() => {
         const path = window.location.pathname.replace('/', '');
         return path || localStorage.getItem('app_view') || 'home';
+    });
+
+    // Dark Mode State with LocalStorage Persistence
+    const [darkMode, setDarkMode] = useState(() => {
+        return localStorage.getItem('theme') === 'dark';
     });
 
     const [region, setRegion] = useState(REGIONS.TR);
@@ -32,17 +36,25 @@ const App = () => {
     const [user, setUser] = useState(null);
     const [isAuthModalOpen, setAuthModalOpen] = useState(false);
 
-    // 2. SAVE TO CACHE ON CHANGE
-    // Whenever 'view' changes, save it to LocalStorage
+    // 2. EFFECTS
     useEffect(() => {
         localStorage.setItem('app_view', view);
-
-        // Optional: Update the browser URL (visual only, doesn't reload)
         const path = view === 'home' ? '/' : `/${view}`;
         if (window.location.pathname !== path) {
             window.history.pushState(null, '', path);
         }
     }, [view]);
+
+    // Apply Dark Mode Persistence
+    useEffect(() => {
+        if (darkMode) {
+            document.documentElement.classList.add('dark');
+            localStorage.setItem('theme', 'dark');
+        } else {
+            document.documentElement.classList.remove('dark');
+            localStorage.setItem('theme', 'light');
+        }
+    }, [darkMode]);
 
     // Auth Listener
     useEffect(() => {
@@ -63,7 +75,7 @@ const App = () => {
             const auth = getAuth(app);
             signOut(auth).then(() => {
                 setUser(null);
-                setView('home'); // Redirect to home on logout
+                setView('home');
             }).catch((error) => console.error("Sign out error", error));
         } else {
             setAuthModalOpen(true);
@@ -71,10 +83,10 @@ const App = () => {
     };
 
     return (
-        <div className="min-h-screen bg-white font-sans text-slate-900 flex flex-col">
+        // Wrapper div to handle base styles for dark mode
+        <div className={`min-h-screen flex flex-col transition-colors duration-300 ${darkMode ? 'dark bg-slate-900 text-slate-100' : 'bg-white text-slate-900'}`}>
             <Header
                 region={region}
-                setRegion={setRegion}
                 setView={setView}
                 user={user}
                 cartCount={cart.length}
@@ -83,6 +95,8 @@ const App = () => {
                 onAuthClick={handleAuthClick}
                 toggleConcierge={() => alert("Concierge opening...")}
                 toggleCart={() => setCartOpen(true)}
+                // Optional: Pass dark mode to header if it needs it
+                darkMode={darkMode}
             />
 
             <AuthModal
@@ -105,6 +119,10 @@ const App = () => {
                         region={region}
                         user={user}
                         setView={setView}
+                        setRegion={setRegion}
+                        // PASS DARK MODE PROPS HERE
+                        darkMode={darkMode}
+                        setDarkMode={setDarkMode}
                     />
                 )}
 
