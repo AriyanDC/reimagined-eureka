@@ -1,7 +1,53 @@
-﻿import React, { useState } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import { Upload, Trash2, CheckCircle, Image as ImageIcon, AlertTriangle, Crop, ZoomIn, X, Info } from 'lucide-react';
 
-// --- Local Translations (EN/TR Only) ---
+// --- 1. IndexedDB Utility for Large Images ---
+const DB_NAME = 'PhotoPrintApp_DB';
+const STORE_NAME = 'draft_photos';
+
+const PhotoDB = {
+    init: () => {
+        return new Promise((resolve, reject) => {
+            const request = indexedDB.open(DB_NAME, 1);
+            request.onupgradeneeded = (e) => {
+                const db = e.target.result;
+                if (!db.objectStoreNames.contains(STORE_NAME)) {
+                    db.createObjectStore(STORE_NAME, { keyPath: 'id' });
+                }
+            };
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = (e) => reject(e);
+        });
+    },
+    savePhoto: async (photoObj) => {
+        const db = await PhotoDB.init();
+        return new Promise((resolve, reject) => {
+            const tx = db.transaction(STORE_NAME, 'readwrite');
+            // We only store the ID and the Blob (File) to keep it fast
+            tx.objectStore(STORE_NAME).put({ id: photoObj.id, file: photoObj.file });
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => reject();
+        });
+    },
+    getPhotos: async () => {
+        const db = await PhotoDB.init();
+        return new Promise((resolve) => {
+            const tx = db.transaction(STORE_NAME, 'readonly');
+            const request = tx.objectStore(STORE_NAME).getAll();
+            request.onsuccess = () => resolve(request.result);
+        });
+    },
+    deletePhoto: async (id) => {
+        const db = await PhotoDB.init();
+        return new Promise((resolve) => {
+            const tx = db.transaction(STORE_NAME, 'readwrite');
+            tx.objectStore(STORE_NAME).delete(id);
+            tx.oncomplete = () => resolve();
+        });
+    }
+};
+
+// --- Translations & Config ---
 const UI_TEXT = {
     en: {
         settingsTitle: "Print Settings",
@@ -12,7 +58,7 @@ const UI_TEXT = {
         addToCart: "Add to Cart",
         dropTitle: "Drop your photos here",
         dropSub: "or click to select (JPG, PNG)",
-        noPhotos: "No photos uploaded yet",
+        noPhotos: "No photos uploaded yet. Your draft is saved automatically.",
         btnCrop: "Crop / Adjust",
         qualityGood: "Excellent quality",
         qualityLow: "Medium quality",
@@ -35,7 +81,7 @@ const UI_TEXT = {
         addToCart: "Sepete Ekle",
         dropTitle: "Fotoğrafları buraya sürükleyin",
         dropSub: "veya seçmek için tıklayın (JPG, PNG)",
-        noPhotos: "Henüz fotoğraf yüklenmedi",
+        noPhotos: "Henüz fotoğraf yüklenmedi. Taslağınız otomatik kaydedilir.",
         btnCrop: "Kırp / Düzenle",
         qualityGood: "Mükemmel kalite",
         qualityLow: "Orta kalite",
@@ -51,7 +97,6 @@ const UI_TEXT = {
     }
 };
 
-// --- Sizes Configuration ---
 const PRINT_SIZES = {
     standard: [
         { id: '10x15', label: '10x15 cm', w: 10, h: 15, price: 5.00 },
@@ -72,44 +117,67 @@ const PRINT_SIZES = {
 };
 
 const StandardPrintsPage = ({ region, onAddToCart }) => {
-    // Determine Language (Default to EN if not TR)
     const lang = (region && region.code === 'TR') ? 'tr' : 'en';
     const t = UI_TEXT[lang];
 
-    const [selectedCategory, setSelectedCategory] = useState('standard');
-    const [selectedSizeId, setSelectedSizeId] = useState('10x15');
+    // Initialize Settings from LocalStorage
+    const [selectedCategory, setSelectedCategory] = useState(() => localStorage.getItem('print_category') || 'standard');
+    const [selectedSizeId, setSelectedSizeId] = useState(() => localStorage.getItem('print_size') || '10x15');
+
     const [files, setFiles] = useState([]);
     const [editingFile, setEditingFile] = useState(null);
+    const [isLoading, setIsLoading] = useState(true);
 
     const currentSize = [...PRINT_SIZES.standard, ...PRINT_SIZES.special].find(s => s.id === selectedSizeId);
 
-    const handleFileUpload = (e) => {
-        if (!e.target.files) return;
-        const newFiles = Array.from(e.target.files).map(file => ({
-            id: Math.random().toString(36),
-            file,
-            url: URL.createObjectURL(file),
-            width: 0,
-            height: 0,
-            crop: { x: 0, y: 0, scale: 1 },
-            quality: 'unknown'
-        }));
-        
-        newFiles.forEach(f => {
-            const img = new Image();
-            img.onload = () => {
-                setFiles(prev => prev.map(item => {
-                    if (item.id === f.id) {
-                        return { ...item, width: img.width, height: img.height, quality: checkQuality(img.width, img.height, currentSize) };
-                    }
-                    return item;
-                }));
-            };
-            img.src = f.url;
-        });
+    // --- 2. Load Data on Mount ---
+    useEffect(() => {
+        const loadSavedData = async () => {
+            // A. Get metadata (crop settings, dimensions) from LocalStorage
+            const savedMeta = JSON.parse(localStorage.getItem('print_files_meta') || '[]');
 
-        setFiles(prev => [...prev, ...newFiles]);
-    };
+            if (savedMeta.length === 0) {
+                setIsLoading(false);
+                return;
+            }
+
+            // B. Get actual image blobs from IndexedDB
+            const savedBlobs = await PhotoDB.getPhotos();
+
+            // C. Combine them
+            const rehydratedFiles = savedMeta.map(meta => {
+                const blobData = savedBlobs.find(b => b.id === meta.id);
+                if (blobData) {
+                    return {
+                        ...meta,
+                        file: blobData.file,
+                        url: URL.createObjectURL(blobData.file) // Re-generate URL
+                    };
+                }
+                return null;
+            }).filter(Boolean); // Remove any where blob was lost
+
+            setFiles(rehydratedFiles);
+            setIsLoading(false);
+        };
+        loadSavedData();
+    }, []);
+
+    // --- 3. Save Settings to LocalStorage on Change ---
+    useEffect(() => {
+        localStorage.setItem('print_category', selectedCategory);
+        localStorage.setItem('print_size', selectedSizeId);
+    }, [selectedCategory, selectedSizeId]);
+
+    // --- 4. Save File Metadata to LocalStorage on Change ---
+    useEffect(() => {
+        if (isLoading) return;
+        // We only save the metadata (crop, width, height, id) to LocalStorage
+        // The actual File object is saved to IndexedDB inside handleFileUpload
+        const metaData = files.map(({ file, url, ...meta }) => meta);
+        localStorage.setItem('print_files_meta', JSON.stringify(metaData));
+    }, [files, isLoading]);
+
     const checkQuality = (imgW, imgH, sizeObj, scale = 1) => {
         const widthInInches = sizeObj.w / 2.54;
         const heightInInches = sizeObj.h / 2.54;
@@ -123,7 +191,48 @@ const StandardPrintsPage = ({ region, onAddToCart }) => {
         return 'good';
     };
 
-    const removeFile = (id) => setFiles(files.filter(f => f.id !== id));
+    const handleFileUpload = async (e) => {
+        if (!e.target.files) return;
+
+        const newFiles = Array.from(e.target.files).map(file => ({
+            id: Math.random().toString(36).substr(2, 9),
+            file,
+            url: URL.createObjectURL(file),
+            width: 0,
+            height: 0,
+            crop: { x: 0, y: 0, scale: 1 },
+            quality: 'unknown'
+        }));
+
+        // Process images
+        for (const f of newFiles) {
+            // Save to DB immediately
+            await PhotoDB.savePhoto({ id: f.id, file: f.file });
+
+            const img = new Image();
+            img.onload = () => {
+                setFiles(prev => prev.map(item => {
+                    if (item.id === f.id) {
+                        return {
+                            ...item,
+                            width: img.width,
+                            height: img.height,
+                            quality: checkQuality(img.width, img.height, currentSize)
+                        };
+                    }
+                    return item;
+                }));
+            };
+            img.src = f.url;
+        }
+
+        setFiles(prev => [...prev, ...newFiles]);
+    };
+
+    const removeFile = async (id) => {
+        await PhotoDB.deletePhoto(id); // Remove from DB
+        setFiles(files.filter(f => f.id !== id)); // Remove from UI
+    };
 
     const handleUpdateCrop = (fileId, newCrop) => {
         setFiles(prev => prev.map(f => {
@@ -135,11 +244,11 @@ const StandardPrintsPage = ({ region, onAddToCart }) => {
         }));
         setEditingFile(null);
     };
-    
+
     const handleSizeChange = (newSizeId) => {
         setSelectedSizeId(newSizeId);
         const newSizeObj = [...PRINT_SIZES.standard, ...PRINT_SIZES.special].find(s => s.id === newSizeId);
-        
+
         setFiles(prev => prev.map(f => ({
             ...f,
             crop: { x: 0, y: 0, scale: 1 },
@@ -150,7 +259,7 @@ const StandardPrintsPage = ({ region, onAddToCart }) => {
     const handleAddToCart = () => {
         if (files.length === 0) return;
         const totalPrice = files.length * currentSize.price;
-        
+
         const item = {
             id: 'print_' + Date.now(),
             title: `${t.printTitle} ${currentSize.label}`,
@@ -164,21 +273,21 @@ const StandardPrintsPage = ({ region, onAddToCart }) => {
     return (
         <div className="min-h-screen bg-slate-50 py-8 px-4 font-sans">
             <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8">
-                
+
                 {/* --- Settings Sidebar --- */}
                 <div className="lg:col-span-4 space-y-6">
                     <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 sticky top-24">
                         <h2 className="text-xl font-bold text-slate-800 mb-6 border-b pb-4">{t.settingsTitle}</h2>
-                        
+
                         {/* Tab Switcher */}
                         <div className="flex bg-slate-100 p-1 rounded-xl mb-6">
-                            <button 
+                            <button
                                 onClick={() => setSelectedCategory('standard')}
                                 className={`flex-1 py-2 rounded-lg text-xs md:text-sm font-bold transition ${selectedCategory === 'standard' ? 'bg-white shadow text-teal-700' : 'text-slate-500'}`}
                             >
                                 {t.tabStandard}
                             </button>
-                            <button 
+                            <button
                                 onClick={() => setSelectedCategory('special')}
                                 className={`flex-1 py-2 rounded-lg text-xs md:text-sm font-bold transition ${selectedCategory === 'special' ? 'bg-white shadow text-teal-700' : 'text-slate-500'}`}
                             >
@@ -211,7 +320,7 @@ const StandardPrintsPage = ({ region, onAddToCart }) => {
                                 <span className="text-slate-800 font-bold text-lg">{t.totalLabel}</span>
                                 <span className="text-2xl font-bold text-teal-600">{(files.length * currentSize.price).toFixed(2)} {region?.symbol}</span>
                             </div>
-                            <button 
+                            <button
                                 onClick={handleAddToCart}
                                 disabled={files.length === 0}
                                 className="w-full bg-slate-900 text-white py-4 rounded-xl font-bold hover:bg-slate-800 transition disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
@@ -225,7 +334,7 @@ const StandardPrintsPage = ({ region, onAddToCart }) => {
                 {/* --- Upload & Gallery Area --- */}
                 <div className="lg:col-span-8">
                     <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-6 min-h-[600px]">
-                        
+
                         {/* Upload Box */}
                         <div className="border-2 border-dashed border-slate-300 rounded-2xl p-10 text-center hover:bg-slate-50 transition cursor-pointer relative mb-8 group">
                             <input type="file" multiple accept="image/*" onChange={handleFileUpload} className="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
@@ -236,52 +345,53 @@ const StandardPrintsPage = ({ region, onAddToCart }) => {
                             <p className="text-slate-400">{t.dropSub}</p>
                         </div>
 
-                        {/* Photos Grid */}
-                        {files.length > 0 ? (
-                            <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-                                {files.map((file, idx) => (
-                                    <div key={file.id} className="relative group bg-slate-100 rounded-xl overflow-hidden border border-slate-200">
-                                        <div className="aspect-[1/1] overflow-hidden relative">
-                                            {/* Preview: Adjusted to match Crop Modal Logic */}
-                                            <div 
-                                                className="w-full h-full absolute top-1/2 left-1/2"
-                                                style={{
-                                                    backgroundImage: `url(${file.url})`,
-                                                    backgroundPosition: 'center',
-                                                    backgroundSize: 'cover',
-                                                    // This preview is simplified. The modal shows the real crop.
-                                                    // Applying the crop visually here requires a container shift:
-                                                    transform: `translate(-50%, -50%) scale(${file.crop.scale}) translate(${file.crop.x}px, ${file.crop.y}px)`,
-                                                    width: '100%',
-                                                    height: '100%'
-                                                }}
-                                            />
-                                            
-                                            <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition flex flex-col items-center justify-center gap-2 z-10">
-                                                <button onClick={() => setEditingFile(file)} className="bg-white text-slate-900 px-4 py-2 rounded-full font-bold text-xs md:text-sm flex items-center gap-2 hover:bg-teal-50">
-                                                    <Crop size={16}/> {t.btnCrop}
-                                                </button>
-                                                <button onClick={() => removeFile(file.id)} className="bg-red-500 text-white p-2 rounded-full hover:bg-red-600">
-                                                    <Trash2 size={16}/>
-                                                </button>
+                        {/* Loading State */}
+                        {isLoading ? (
+                            <div className="text-center py-20 text-slate-400">Restoring your photos...</div>
+                        ) : (
+                            /* Photos Grid */
+                            files.length > 0 ? (
+                                <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+                                    {files.map((file, idx) => (
+                                        <div key={file.id} className="relative group bg-slate-100 rounded-xl overflow-hidden border border-slate-200">
+                                            <div className="aspect-[1/1] overflow-hidden relative">
+                                                <div
+                                                    className="w-full h-full absolute top-1/2 left-1/2"
+                                                    style={{
+                                                        backgroundImage: `url(${file.url})`,
+                                                        backgroundPosition: 'center',
+                                                        backgroundSize: 'cover',
+                                                        transform: `translate(-50%, -50%) scale(${file.crop.scale}) translate(${file.crop.x}px, ${file.crop.y}px)`,
+                                                        width: '100%',
+                                                        height: '100%'
+                                                    }}
+                                                />
+
+                                                <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition flex flex-col items-center justify-center gap-2 z-10">
+                                                    <button onClick={() => setEditingFile(file)} className="bg-white text-slate-900 px-4 py-2 rounded-full font-bold text-xs md:text-sm flex items-center gap-2 hover:bg-teal-50">
+                                                        <Crop size={16}/> {t.btnCrop}
+                                                    </button>
+                                                    <button onClick={() => removeFile(file.id)} className="bg-red-500 text-white p-2 rounded-full hover:bg-red-600">
+                                                        <Trash2 size={16}/>
+                                                    </button>
+                                                </div>
+                                            </div>
+
+                                            <div className="p-3 bg-white flex justify-between items-center text-xs relative z-20">
+                                                <span className="text-slate-500 truncate max-w-[80px]">Photo {idx + 1}</span>
+                                                {file.quality === 'good' && <span className="text-green-600 flex items-center gap-1 font-bold"><CheckCircle size={12}/> {t.qualityGood}</span>}
+                                                {file.quality === 'low' && <span className="text-orange-500 flex items-center gap-1 font-bold"><AlertTriangle size={12}/> {t.qualityLow}</span>}
+                                                {file.quality === 'bad' && <span className="text-red-600 flex items-center gap-1 font-bold animate-pulse"><AlertTriangle size={12}/> {t.qualityBad}</span>}
                                             </div>
                                         </div>
-
-                                        {/* Info Bar */}
-                                        <div className="p-3 bg-white flex justify-between items-center text-xs relative z-20">
-                                            <span className="text-slate-500 truncate max-w-[80px]">{file.name}</span>
-                                            {file.quality === 'good' && <span className="text-green-600 flex items-center gap-1 font-bold"><CheckCircle size={12}/> {t.qualityGood}</span>}
-                                            {file.quality === 'low' && <span className="text-orange-500 flex items-center gap-1 font-bold"><AlertTriangle size={12}/> {t.qualityLow}</span>}
-                                            {file.quality === 'bad' && <span className="text-red-600 flex items-center gap-1 font-bold animate-pulse"><AlertTriangle size={12}/> {t.qualityBad}</span>}
-                                        </div>
-                                    </div>
-                                ))}
-                            </div>
-                        ) : (
-                            <div className="text-center py-20 opacity-40">
-                                <ImageIcon size={64} className="mx-auto mb-4 text-slate-300"/>
-                                <p>{t.noPhotos}</p>
-                            </div>
+                                    ))}
+                                </div>
+                            ) : (
+                                <div className="text-center py-20 opacity-40">
+                                    <ImageIcon size={64} className="mx-auto mb-4 text-slate-300"/>
+                                    <p>{t.noPhotos}</p>
+                                </div>
+                            )
                         )}
                     </div>
                 </div>
@@ -289,10 +399,10 @@ const StandardPrintsPage = ({ region, onAddToCart }) => {
 
             {/* --- Crop Modal --- */}
             {editingFile && (
-                <CropModal 
-                    file={editingFile} 
-                    targetSize={currentSize} 
-                    onSave={handleUpdateCrop} 
+                <CropModal
+                    file={editingFile}
+                    targetSize={currentSize}
+                    onSave={handleUpdateCrop}
                     onClose={() => setEditingFile(null)}
                     t={t}
                 />
@@ -301,15 +411,16 @@ const StandardPrintsPage = ({ region, onAddToCart }) => {
     );
 };
 
-// --- Updated Crop Modal ---
+// --- Unchanged Crop Modal (Include previous CropModal code here) ---
 const CropModal = ({ file, targetSize, onSave, onClose, t }) => {
+    // ... [Copy the CropModal code from previous step exactly as it was]
     const [scale, setScale] = useState(file.crop.scale || 1);
     const [pos, setPos] = useState({ x: file.crop.x || 0, y: file.crop.y || 0 });
     const [isDragging, setIsDragging] = useState(false);
     const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
-    
+
     const aspectRatio = targetSize.w / targetSize.h;
-    
+
     // Quality check
     const widthInInches = targetSize.w / 2.54;
     const effectiveDPI = (file.width / scale) / widthInInches;
@@ -318,8 +429,6 @@ const CropModal = ({ file, targetSize, onSave, onClose, t }) => {
     else if (effectiveDPI < 150) qualityStatus = 'low';
 
     const handleMouseDown = (e) => {
-        console.log(file.url, file.width, file.height);
-
         setIsDragging(true);
         setDragStart({ x: e.clientX - pos.x, y: e.clientY - pos.y });
     };
@@ -331,26 +440,22 @@ const CropModal = ({ file, targetSize, onSave, onClose, t }) => {
             y: e.clientY - dragStart.y
         });
     };
-    console.log("File: " + file.url);
+
     const handleMouseUp = () => setIsDragging(false);
 
     return (
         <div className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
             <div className="bg-white rounded-xl w-full max-w-2xl overflow-hidden flex flex-col shadow-2xl animate-in fade-in zoom-in-95 duration-200">
-                {/* 1. Header */}
                 <div className="px-6 py-4 bg-white border-b border-slate-100 flex justify-between items-center">
                     <h3 className="font-bold text-lg text-slate-800">{t.modalTitle} ({targetSize.label})</h3>
                     <button onClick={onClose} className="text-slate-400 hover:text-slate-800 transition"><X size={24}/></button>
                 </div>
-
-                {/* 2. Dark Workspace */}
                 <div className="flex-1 bg-[#0f172a] relative overflow-hidden flex items-center justify-center p-8 select-none"
                      onMouseMove={handleMouseMove}
                      onMouseUp={handleMouseUp}
                      onMouseLeave={handleMouseUp}
                      style={{ minHeight: '400px' }}
                 >
-                    {/* The Crop Area */}
                     <div
                         className="relative overflow-hidden shadow-[0_0_0_9999px_rgba(0,0,0,0.7)]"
                         style={{
@@ -359,7 +464,7 @@ const CropModal = ({ file, targetSize, onSave, onClose, t }) => {
                             height: aspectRatio <= 1 ? '100%' : 'auto',
                             maxHeight: '50vh',
                             maxWidth: '100%',
-                            boxShadow: '0 0 0 9999px rgba(0, 0, 0, 0.7)' // The dark overlay effect
+                            boxShadow: '0 0 0 9999px rgba(0, 0, 0, 0.7)'
                         }}
                     >
                         <img
@@ -378,9 +483,6 @@ const CropModal = ({ file, targetSize, onSave, onClose, t }) => {
                                 objectFit: 'cover'
                             }}
                         />
-
-
-                        {/* Subtle Grid */}
                         <div className="absolute inset-0 grid grid-cols-3 pointer-events-none opacity-20">
                             <div className="border-r border-white/50 h-full"></div>
                             <div className="border-r border-white/50 h-full"></div>
@@ -391,46 +493,29 @@ const CropModal = ({ file, targetSize, onSave, onClose, t }) => {
                         </div>
                     </div>
                 </div>
-
-                {/* 3. Footer Controls */}
                 <div className="px-8 py-6 bg-white border-t border-slate-100">
                     <div className="flex items-center justify-between mb-8">
-                        {/* Zoom Slider */}
                         <div className="flex items-center gap-4 flex-1 mr-8">
-                        <span className="text-sm font-bold text-slate-500 whitespace-nowrap flex items-center gap-2"><ZoomIn size={18}/> {t.zoomLabel}</span>
-                            <input 
-                                type="range" 
-                                min="1" 
-                                max="3" 
-                                step="0.1" 
-                                value={scale} 
+                            <span className="text-sm font-bold text-slate-500 whitespace-nowrap flex items-center gap-2"><ZoomIn size={18}/> {t.zoomLabel}</span>
+                            <input
+                                type="range"
+                                min="1"
+                                max="3"
+                                step="0.1"
+                                value={scale}
                                 onChange={(e) => setScale(parseFloat(e.target.value))}
                                 className="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-teal-600"
                             />
                         </div>
-
-                        {/* Quality Indicator */}
                         <div className="flex-shrink-0">
-                             {qualityStatus === 'bad' && <span className="text-red-600 font-bold text-sm flex items-center gap-2 animate-pulse"><AlertTriangle size={18}/> {t.warnBad}</span>}
-                             {qualityStatus === 'low' && <span className="text-orange-500 font-bold text-sm flex items-center gap-2"><Info size={18}/> {t.warnLow}</span>}
-                             {qualityStatus === 'good' && <span className="text-teal-600 font-bold text-sm flex items-center gap-2"><CheckCircle size={18}/> {t.warnGood}</span>}
+                            {qualityStatus === 'bad' && <span className="text-red-600 font-bold text-sm flex items-center gap-2 animate-pulse"><AlertTriangle size={18}/> {t.warnBad}</span>}
+                            {qualityStatus === 'low' && <span className="text-orange-500 font-bold text-sm flex items-center gap-2"><Info size={18}/> {t.warnLow}</span>}
+                            {qualityStatus === 'good' && <span className="text-teal-600 font-bold text-sm flex items-center gap-2"><CheckCircle size={18}/> {t.warnGood}</span>}
                         </div>
                     </div>
-
-                    {/* Action Buttons */}
                     <div className="flex justify-between items-center pt-2">
-                        <button 
-                            onClick={onClose} 
-                            className="text-slate-500 font-bold hover:text-slate-800 px-6 py-2 transition"
-                        >
-                            {t.btnCancel}
-                        </button>
-                        <button 
-                            onClick={() => onSave(file.id, { x: pos.x, y: pos.y, scale })} 
-                            className="bg-teal-600 text-white px-8 py-3 rounded-lg font-bold hover:bg-teal-700 shadow-md transition transform active:scale-95"
-                        >
-                            {t.btnSave}
-                        </button>
+                        <button onClick={onClose} className="text-slate-500 font-bold hover:text-slate-800 px-6 py-2 transition">{t.btnCancel}</button>
+                        <button onClick={() => onSave(file.id, { x: pos.x, y: pos.y, scale })} className="bg-teal-600 text-white px-8 py-3 rounded-lg font-bold hover:bg-teal-700 shadow-md transition transform active:scale-95">{t.btnSave}</button>
                     </div>
                 </div>
             </div>

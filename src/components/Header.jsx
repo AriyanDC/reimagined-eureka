@@ -6,7 +6,7 @@ const Header = ({ region, setRegion, setView, user, cartCount, activeMenu, setAc
     // Safe Translation Loading
     const langKey = (region && region.code === 'TR') ? 'tr' : 'en';
     const t = TRANSLATIONS[langKey] || TRANSLATIONS.en;
-
+    console.log(user);
     return (
         <header className="bg-white border-b sticky top-0 z-50">
             {/* Main Header */}
@@ -33,7 +33,7 @@ const Header = ({ region, setRegion, setView, user, cartCount, activeMenu, setAc
                     {user ? (
                         <div className="flex items-center space-x-1 cursor-pointer" onClick={() => setView('wallet')}>
                             <User className="w-5 h-5 text-teal-700" />
-                            <span className="text-xs font-bold text-slate-700">{t.nav?.hi} {user.name.split(" ")[0]}</span>
+                            <span className="text-xs font-bold text-slate-700">{t.nav?.hi} {user.displayName.toString().includes(" ") ? user.displayName.toString().split(" ")[0] : user.toString().displayName}</span>
                         </div>
                     ) : (
                         <button onClick={onAuthClick} className="text-sm font-bold text-slate-700 hover:text-teal-600">{t.nav?.login || "Login"}</button>
