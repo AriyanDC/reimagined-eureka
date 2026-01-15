@@ -69,7 +69,11 @@ const UI_TEXT = {
         warnGood: "Excellent Quality",
         btnCancel: "Cancel",
         btnSave: "Confirm & Save",
-        printTitle: "Print"
+        printTitle: "Print",
+        matte: "Matte",
+        retouch: "Retouch",
+        n_retouch: "No Retouch",
+        glossy: "Glossy"
     },
     tr: {
         settingsTitle: "Baskı Ayarları",
@@ -92,7 +96,11 @@ const UI_TEXT = {
         warnGood: "Mükemmel Kalite",
         btnCancel: "İptal",
         btnSave: "Onayla ve Kaydet",
-        printTitle: "Baskı"
+        printTitle: "Baskı",
+        matte: "Mat",
+        retouch: "Rutuş",
+        n_retouch: "Rutuşsuz",
+        glossy: "Parklak",
     }
 };
 
@@ -121,7 +129,9 @@ const StandardPrintsPage = ({ region, onAddToCart }) => {
 
     // Initialize Settings from LocalStorage
     const [selectedCategory, setSelectedCategory] = useState(() => localStorage.getItem('print_category') || 'standard');
+    const [selectedMatte, setSelectedMatte] = useState(() => localStorage.getItem('print_matte') === 'true'); // Fixed boolean retrieval
     const [selectedSizeId, setSelectedSizeId] = useState(() => localStorage.getItem('print_size') || '10x15');
+    const [selectedRetouch, setSelectedRetouch] = useState(() => localStorage.getItem('print_size') || '10x15');
 
     const [files, setFiles] = useState([]);
     const [editingFile, setEditingFile] = useState(null);
@@ -162,8 +172,10 @@ const StandardPrintsPage = ({ region, onAddToCart }) => {
     // --- 3. Save Settings to LocalStorage on Change ---
     useEffect(() => {
         localStorage.setItem('print_category', selectedCategory);
+        localStorage.setItem('print_matte', selectedMatte);
+        localStorage.setItem('print_retouch', selectedRetouch);
         localStorage.setItem('print_size', selectedSizeId);
-    }, [selectedCategory, selectedSizeId]);
+    }, [selectedCategory, selectedMatte, selectedRetouch, selectedSizeId]); // Added selectedMatte to deps
 
     // --- 4. Save File Metadata to LocalStorage on Change ---
     useEffect(() => {
@@ -254,7 +266,7 @@ const StandardPrintsPage = ({ region, onAddToCart }) => {
 
         const item = {
             id: 'print_' + Date.now(),
-            title: `${t.printTitle} ${currentSize.label}`,
+            title: `${t.printTitle} ${currentSize.label} (${selectedMatte ? t.matte : t.glossy})`,
             desc: `${files.length} photos`,
             priceUSD: totalPrice,
             img: files[0].url
@@ -270,7 +282,8 @@ const StandardPrintsPage = ({ region, onAddToCart }) => {
                 {/* --- Settings Sidebar --- */}
                 <div className="lg:col-span-4 space-y-6">
                     {/* Added dark:bg-slate-800 dark:border-slate-700 */}
-                    <div className="bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700 sticky top-24 transition-colors">
+                    <div
+                        className="bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700 sticky top-24 transition-colors">
                         {/* Added dark:text-white */}
                         <h2 className="text-xl font-bold text-slate-800 dark:text-white mb-6 border-b dark:border-slate-700 pb-4">{t.settingsTitle}</h2>
 
@@ -298,6 +311,50 @@ const StandardPrintsPage = ({ region, onAddToCart }) => {
                             </button>
                         </div>
 
+                        <div className="flex bg-slate-100 dark:bg-slate-700 p-1 rounded-xl mb-6 transition-colors">
+                            <button
+                                onClick={() => setSelectedMatte(true)}
+                                // Added dark states for buttons
+                                className={`flex-1 py-2 rounded-lg text-xs md:text-sm font-bold transition 
+                                ${selectedMatte
+                                    ? 'bg-white dark:bg-slate-600 shadow text-teal-700 dark:text-teal-400'
+                                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'}`}
+                            >
+                                {t.matte}
+                            </button>
+                            <button
+                                onClick={() => setSelectedMatte(false)}
+                                className={`flex-1 py-2 rounded-lg text-xs md:text-sm font-bold transition 
+                                ${!selectedMatte
+                                    ? 'bg-white dark:bg-slate-600 shadow text-teal-700 dark:text-teal-400'
+                                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'}`}
+                            >
+                                {t.glossy}
+                            </button>
+                        </div>
+
+
+                        <div className="flex bg-slate-100 dark:bg-slate-700 p-1 rounded-xl mb-6 transition-colors">
+                            <button
+                                onClick={() => setSelectedRetouch(true)}
+                                // Added dark states for buttons
+                                className={`flex-1 py-2 rounded-lg text-xs md:text-sm font-bold transition 
+                                ${selectedRetouch
+                                    ? 'bg-white dark:bg-slate-600 shadow text-teal-700 dark:text-teal-400'
+                                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'}`}
+                            >
+                                {t.retouch}
+                            </button>
+                            <button
+                                onClick={() => setSelectedRetouch(false)}
+                                className={`flex-1 py-2 rounded-lg text-xs md:text-sm font-bold transition 
+                                ${!selectedRetouch
+                                    ? 'bg-white dark:bg-slate-600 shadow text-teal-700 dark:text-teal-400'
+                                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'}`}
+                            >
+                                {t.n_retouch}
+                            </button>
+                        </div>
                         {/* Sizes Grid */}
                         <div className="grid grid-cols-2 gap-3 mb-6">
                             {PRINT_SIZES[selectedCategory].map(s => (
@@ -312,8 +369,11 @@ const StandardPrintsPage = ({ region, onAddToCart }) => {
                                         : 'border-slate-100 dark:border-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-500'}`}
                                 >
                                     <div className="font-bold">{s.w} x {s.h}</div>
-                                    <div className={`text-xs mt-1 ${selectedSizeId === s.id ? 'text-teal-600 dark:text-teal-400' : 'text-slate-500 dark:text-slate-400'}`}>{s.price} {region?.symbol}</div>
-                                    {selectedSizeId === s.id && <div className="absolute top-[-8px] right-[-8px] bg-teal-500 text-white rounded-full p-1"><CheckCircle size={12}/></div>}
+                                    <div
+                                        className={`text-xs mt-1 ${selectedSizeId === s.id ? 'text-teal-600 dark:text-teal-400' : 'text-slate-500 dark:text-slate-400'}`}>{s.price} {region?.symbol}</div>
+                                    {selectedSizeId === s.id && <div
+                                        className="absolute top-[-8px] right-[-8px] bg-teal-500 text-white rounded-full p-1">
+                                        <CheckCircle size={12}/></div>}
                                 </button>
                             ))}
                         </div>
@@ -326,7 +386,8 @@ const StandardPrintsPage = ({ region, onAddToCart }) => {
                             </div>
                             <div className="flex justify-between items-center mb-6">
                                 <span className="text-slate-800 dark:text-white font-bold text-lg">{t.totalLabel}</span>
-                                <span className="text-2xl font-bold text-teal-600 dark:text-teal-400">{(files.length * currentSize.price).toFixed(2)} {region?.symbol}</span>
+                                <span
+                                    className="text-2xl font-bold text-teal-600 dark:text-teal-400">{calculatePrice(files.length, currentSize, selectedMatte, selectedRetouch)} {region?.symbol}</span>
                             </div>
                             <button
                                 onClick={handleAddToCart}
@@ -343,14 +404,18 @@ const StandardPrintsPage = ({ region, onAddToCart }) => {
                 {/* --- Upload & Gallery Area --- */}
                 <div className="lg:col-span-8">
                     {/* Added dark:bg-slate-800 dark:border-slate-700 */}
-                    <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700 p-6 min-h-[600px] transition-colors">
+                    <div
+                        className="bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700 p-6 min-h-[600px] transition-colors">
 
                         {/* Upload Box */}
                         {/* Added dark:border-slate-600 dark:hover:bg-slate-700/50 */}
-                        <div className="border-2 border-dashed border-slate-300 dark:border-slate-600 rounded-2xl p-10 text-center hover:bg-slate-50 dark:hover:bg-slate-700/30 transition cursor-pointer relative mb-8 group">
-                            <input type="file" multiple accept="image/*" onChange={handleFileUpload} className="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
+                        <div
+                            className="border-2 border-dashed border-slate-300 dark:border-slate-600 rounded-2xl p-10 text-center hover:bg-slate-50 dark:hover:bg-slate-700/30 transition cursor-pointer relative mb-8 group">
+                            <input type="file" multiple accept="image/*" onChange={handleFileUpload}
+                                   className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"/>
                             {/* Added dark:bg-teal-900/30 dark:text-teal-400 */}
-                            <div className="w-16 h-16 bg-teal-100 dark:bg-teal-900/30 text-teal-600 dark:text-teal-400 rounded-full flex items-center justify-center mx-auto mb-4 group-hover:scale-110 transition">
+                            <div
+                                className="w-16 h-16 bg-teal-100 dark:bg-teal-900/30 text-teal-600 dark:text-teal-400 rounded-full flex items-center justify-center mx-auto mb-4 group-hover:scale-110 transition">
                                 <Upload size={32}/>
                             </div>
                             {/* Added dark:text-slate-200 */}
@@ -368,16 +433,25 @@ const StandardPrintsPage = ({ region, onAddToCart }) => {
                                     {files.map((file, idx) => (
                                         // Added dark:bg-slate-700 dark:border-slate-600
                                         <div key={file.id} className="relative group bg-slate-100 dark:bg-slate-700 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-600 transition-colors">
+
+                                            {/* --- FIX APPLIED HERE --- */}
                                             <div className="aspect-[1/1] overflow-hidden relative">
-                                                <div
-                                                    className="w-full h-full absolute top-1/2 left-1/2"
+                                                {/* Replaced the background-image div with an actual img tag.
+                                                    We use exactly the same CSS transform stack as the CropModal:
+                                                    translate(-50%, -50%) -> translate(x, y) -> scale(s)
+                                                */}
+                                                <img
+                                                    src={file.url}
+                                                    alt="preview"
+                                                    className="absolute pointer-events-none" // max-w-none 
                                                     style={{
-                                                        backgroundImage: `url(${file.url})`,
-                                                        backgroundPosition: 'center',
-                                                        backgroundSize: 'cover',
-                                                        transform: `translate(-50%, -50%) scale(${file.crop.scale}) translate(${file.crop.x}px, ${file.crop.y}px)`,
-                                                        width: '100%',
-                                                        height: '100%'
+                                                        top: '50%',
+                                                        left: '50%',
+                                                        // The correct transform order to match the modal
+                                                        transform: `translate(-50%, -50%) translate(${file.crop.x}px, ${file.crop.y}px) scale(${file.crop.scale})`,
+                                                        minWidth: '100%',
+                                                        minHeight: '100%',
+                                                        objectFit: 'cover'
                                                     }}
                                                 />
 
@@ -390,6 +464,7 @@ const StandardPrintsPage = ({ region, onAddToCart }) => {
                                                     </button>
                                                 </div>
                                             </div>
+                                            {/* --- END FIX --- */}
 
                                             {/* Photo Footer Stats */}
                                             {/* Added dark:bg-slate-900 dark:text-slate-400 */}
@@ -498,6 +573,7 @@ const CropModal = ({ file, targetSize, onSave, onClose, t }) => {
                                 position: 'relative',
                                 top: '50%',
                                 left: '50%',
+                                // This is the transform stack we matched in the main grid
                                 transform: `translate(-50%, -50%) translate(${pos.x}px, ${pos.y}px) scale(${scale})`,
                                 width: '100%',
                                 height: '100%',
@@ -550,5 +626,15 @@ const CropModal = ({ file, targetSize, onSave, onClose, t }) => {
         </div>
     );
 };
+
+
+const calculatePrice = (amount, size, matte, retouch) => {
+    let price = (amount * size.price);
+    if (retouch) {
+        price = 80 * amount + price
+    }
+    console.log(price);
+    return price;
+}
 
 export default StandardPrintsPage;

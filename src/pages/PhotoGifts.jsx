@@ -14,9 +14,7 @@ const PhotoGifts = ({ region }) => {
     ];
 
     return (
-        // Added dark:bg-slate-900
         <div className="bg-slate-50 dark:bg-slate-900 min-h-screen pb-20 transition-colors duration-300">
-            {/* Hero Section (Already dark themed, so no changes needed for dark mode specifically) */}
             <div className="relative bg-slate-900 h-[400px] overflow-hidden flex items-center">
                 <div className="absolute inset-0 bg-[url('https://images.unsplash.com/photo-1513885535751-8b9238bd345a?ixlib=rb-1.2.1&auto=format&fit=crop&w=1500&q=80')] bg-cover bg-center opacity-40"></div>
                 <div className="relative z-10 max-w-7xl mx-auto px-6 w-full">
@@ -38,7 +36,6 @@ const PhotoGifts = ({ region }) => {
 
                 <div className="mb-20">
                     <div className="flex items-center gap-3 mb-8">
-                        {/* Added dark:text-white */}
                         <Grid className="w-6 h-6 text-slate-800 dark:text-white"/>
                         <h2 className="text-3xl font-bold text-slate-900 dark:text-white">{t.categories}</h2>
                     </div>
@@ -51,12 +48,10 @@ const PhotoGifts = ({ region }) => {
 
                                     <img src={cat.img} alt={cat.title_en} className="w-full h-full object-cover transform group-hover:scale-110 transition duration-700" />
 
-                                    {/* Added dark:bg-slate-800 dark:text-white */}
                                     <div className="absolute bottom-3 right-3 bg-white/90 dark:bg-slate-900/90 backdrop-blur-sm px-2 py-1 rounded text-xs font-bold text-slate-900 dark:text-white z-20 shadow-sm border border-slate-100 dark:border-slate-700">
                                         From {cat.start}{region.symbol}
                                     </div>
                                 </div>
-                                {/* Added dark:text-slate-200 dark:group-hover:text-teal-400 */}
                                 <h3 className="font-bold text-lg text-slate-800 dark:text-slate-200 group-hover:text-teal-600 dark:group-hover:text-teal-400 transition flex items-center justify-between">
                                     {lang === 'tr' ? cat.title_tr : cat.title_en}
                                     <ChevronRight className="w-4 h-4 opacity-0 group-hover:opacity-100 transition transform -translate-x-2 group-hover:translate-x-0"/>
@@ -67,11 +62,9 @@ const PhotoGifts = ({ region }) => {
                 </div>
 
                 {/* Trending Section */}
-                {/* Added dark:bg-slate-800 dark:border-slate-700 */}
                 <div className="bg-white dark:bg-slate-800 rounded-3xl p-8 md:p-12 shadow-sm border border-slate-100 dark:border-slate-700 transition-colors">
                     <div className="flex items-center justify-between mb-8">
                         <div>
-                            {/* Added dark:text-white dark:text-slate-400 */}
                             <h2 className="text-3xl font-bold text-slate-900 dark:text-white mb-2">{t.trending}</h2>
                             <p className="text-slate-500 dark:text-slate-400">Popular items picked by our community.</p>
                         </div>
@@ -80,7 +73,6 @@ const PhotoGifts = ({ region }) => {
                     <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
                         {trending.map(item => (
                             <div key={item.id} className="group cursor-pointer">
-                                {/* Added dark:bg-slate-700 */}
                                 <div className="aspect-[4/5] bg-slate-100 dark:bg-slate-700 rounded-xl overflow-hidden mb-4 relative">
 
                                     <img src={item.img} alt={item.title} className="w-full h-full object-cover" />
@@ -88,9 +80,7 @@ const PhotoGifts = ({ region }) => {
                                         <Heart className="w-4 h-4"/>
                                     </button>
                                 </div>
-                                {/* Added dark:text-white */}
                                 <h4 className="font-bold text-slate-900 dark:text-white">{item.title}</h4>
-                                {/* Added dark:text-teal-400 */}
                                 <p className="text-teal-600 dark:text-teal-400 font-bold">{(item.price * region.rate).toFixed(2)} {region.symbol}</p>
                             </div>
                         ))}
@@ -107,17 +97,12 @@ const PriceCard = ({ label, sub, icon: Icon, color }) => {
     // For simplicity, we keep the dynamic logic but add dark variants.
 
     return (
-        // Added dark:bg-slate-800 dark:border-slate-700
         <div className="bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-lg border border-slate-100 dark:border-slate-700 flex items-center justify-between hover:shadow-xl transition cursor-pointer group">
             <div>
-                {/* Added dark:text-{color}-400 */}
                 <span className={`text-xs font-bold text-${color}-600 dark:text-${color}-400 uppercase tracking-wide`}>{sub}</span>
-                {/* Added dark:text-white dark:group-hover:text-{color}-400 */}
                 <h3 className={`text-2xl font-bold text-slate-800 dark:text-white mt-1 group-hover:text-${color}-700 dark:group-hover:text-${color}-400 transition-colors`}>{label}</h3>
             </div>
-            {/* Added dark:bg-{color}-900/30 */}
             <div className={`w-12 h-12 bg-${color}-50 dark:bg-${color}-900/30 rounded-full flex items-center justify-center group-hover:scale-110 transition`}>
-                {/* Added dark:text-{color}-400 */}
                 <Icon className={`w-6 h-6 text-${color}-600 dark:text-${color}-400`}/>
             </div>
         </div>
